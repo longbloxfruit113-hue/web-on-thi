@@ -21,6 +21,13 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
+    if (type === "single_true_false" && (!Array.isArray(options) || options.length < 2)) {
+      return NextResponse.json({
+        success: false,
+        error: "Trắc nghiệm Đúng / Sai đơn cần 2 lựa chọn (Đúng và Sai)",
+      }, { status: 400 });
+    }
+
     if (type === "true_false" && (!Array.isArray(options) || options.length < 1)) {
       return NextResponse.json({
         success: false,
@@ -71,7 +78,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: "Thiếu question id" }, { status: 400 });
     }
 
-    db.prepare("DELETE FROM questions WHERE id = ?").run(id);
+    await db.prepare("DELETE FROM questions WHERE id = ?").run(id);
     return NextResponse.json({ success: true, message: "Đã xóa câu hỏi" });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

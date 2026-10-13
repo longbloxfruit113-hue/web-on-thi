@@ -35,7 +35,7 @@ interface Question {
   content: string;
   explanation: string;
   order_index: number;
-  type?: "multiple_choice" | "true_false" | "short_answer";
+  type?: "multiple_choice" | "true_false" | "short_answer" | "single_true_false";
   options: Option[];
 }
 
@@ -75,7 +75,7 @@ function prepareShuffledQuestions(rawQuestions: Question[]): Question[] {
   // 1. Shuffle order of questions
   const shuffledQuestions = shuffleArray(rawQuestions);
 
-  // 2. For multiple_choice questions, shuffle their options
+  // 2. For multiple_choice questions, shuffle their options; for single_true_false keep Đúng first then Sai
   return shuffledQuestions.map((q) => {
     const qType = q.type || "multiple_choice";
     if (qType === "multiple_choice" && q.options && q.options.length > 1) {
@@ -83,6 +83,18 @@ function prepareShuffledQuestions(rawQuestions: Question[]): Question[] {
         ...q,
         type: qType,
         options: shuffleArray(q.options),
+      };
+    }
+    if (qType === "single_true_false" && q.options && q.options.length > 1) {
+      const sorted = [...q.options].sort((a, b) => {
+        if (a.content.toLowerCase().includes("đúng")) return -1;
+        if (b.content.toLowerCase().includes("đúng")) return 1;
+        return 0;
+      });
+      return {
+        ...q,
+        type: qType,
+        options: sorted,
       };
     }
     return {
@@ -107,7 +119,7 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   // Answer states for the CURRENT question:
-  // For multiple_choice: optionId selected
+  // For multiple_choice & single_true_false: optionId selected
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
   // For true_false: statementId -> boolean (true = chọn Đúng, false = chọn Sai)
@@ -123,7 +135,7 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
     Record<
       string,
       {
-        type: "multiple_choice" | "true_false" | "short_answer";
+        type: "multiple_choice" | "true_false" | "short_answer" | "single_true_false";
         isCorrect: boolean;
         // extra info for review
         selectedOptionId?: string;
@@ -152,7 +164,7 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
   // Check if current question has an answer ready to confirm
   const canConfirm = () => {
     if (isConfirmed || !currentQuestion) return false;
-    if (qType === "multiple_choice") {
+    if (qType === "multiple_choice" || qType === "single_true_false") {
       return Boolean(selectedOptionId);
     }
     if (qType === "true_false") {
@@ -175,14 +187,14 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
 
     let isThisQuestionCorrect = false;
 
-    if (qType === "multiple_choice") {
+    if (qType === "multiple_choice" || qType === "single_true_false") {
       const selectedOption = currentQuestion.options.find((opt) => opt.id === selectedOptionId);
       isThisQuestionCorrect = selectedOption ? Boolean(selectedOption.is_correct) : false;
 
       setUserAnswers((prev) => ({
         ...prev,
         [currentQuestion.id]: {
-          type: "multiple_choice",
+          type: qType,
           isCorrect: isThisQuestionCorrect,
           selectedOptionId: selectedOptionId || undefined,
         },
@@ -361,8 +373,10 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
                       <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/60">
                         {thisType === "multiple_choice"
                           ? "Nhiều lựa chọn"
-                          : thisType === "true_false"
+                          : thisType === "single_true_false"
                           ? "Đúng / Sai"
+                          : thisType === "true_false"
+                          ? "Đúng / Sai chùm"
                           : "Trả lời ngắn"}
                       </span>
                     </div>
@@ -413,7 +427,51 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
                     </div>
                   )}
 
-                  {/* 2. Review True / False */}
+                  {/* 2. Review Single True / False */}
+                  {thisType === "single_true_false" && (
+                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                      {q.options.map((opt) => {
+                        const isDung = opt.content.toLowerCase().includes("đúng");
+                        const isCorrectOpt = Boolean(opt.is_correct);
+                        const isUserSelected = ans && ans.selectedOptionId === opt.id;
+
+                        let optClass = "border-slate-200 bg-slate-50/50 text-slate-700";
+                        if (isCorrectOpt) {
+                          optClass = "border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold ring-1 ring-emerald-500/30";
+                        } else if (isUserSelected && !isCorrectOpt) {
+                          optClass = "border-rose-500 bg-rose-50 text-rose-900 line-through ring-1 ring-rose-500/30";
+                        }
+
+                        return (
+                          <div key={opt.id} className={`p-3.5 rounded-xl border-2 flex items-center justify-between gap-3 ${optClass}`}>
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className={`w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center ${
+                                  isDung ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
+                                }`}
+                              >
+                                {isDung ? "✓" : "✗"}
+                              </span>
+                              <span className="font-bold">{opt.content}</span>
+                            </div>
+
+                            {isCorrectOpt && (
+                              <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
+                                Đáp án đúng
+                              </span>
+                            )}
+                            {isUserSelected && !isCorrectOpt && (
+                              <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-md">
+                                Bạn chọn sai
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* 3. Review True / False chùm */}
                   {thisType === "true_false" && (
                     <div className="mt-4 space-y-2 text-sm">
                       {q.options.map((opt, oIdx) => {
@@ -498,7 +556,7 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
   // Check correctness of current question for feedback display
   let isCurrentCorrect = false;
   if (isConfirmed) {
-    if (qType === "multiple_choice") {
+    if (qType === "multiple_choice" || qType === "single_true_false") {
       const selected = currentQuestion.options.find((opt) => opt.id === selectedOptionId);
       isCurrentCorrect = selected ? Boolean(selected.is_correct) : false;
     } else if (qType === "true_false") {
@@ -576,7 +634,8 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
 
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
               {qType === "multiple_choice" && "Trắc nghiệm 4 lựa chọn"}
-              {qType === "true_false" && "Trắc nghiệm Đúng / Sai"}
+              {qType === "single_true_false" && "Trắc nghiệm Đúng / Sai"}
+              {qType === "true_false" && "Trắc nghiệm Đúng / Sai chùm"}
               {qType === "short_answer" && "Trắc nghiệm Trả lời ngắn"}
             </span>
           </div>
@@ -585,6 +644,85 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
             <MathText content={currentQuestion.content} />
           </h2>
         </div>
+
+        {/* ------------------------------------------------------------- */}
+        {/* DẠNG: SINGLE TRUE / FALSE (Chọn Đúng hoặc Sai)                */}
+        {/* ------------------------------------------------------------- */}
+        {qType === "single_true_false" && (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500 font-medium">
+              * Nhận định trên là <strong>Đúng</strong> hay <strong>Sai</strong>? Hãy bấm chọn phương án của bạn:
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {currentQuestion.options.map((option) => {
+                const isDung = option.content.toLowerCase().includes("đúng");
+                const isSelected = selectedOptionId === option.id;
+                const isCorrectOption = Boolean(option.is_correct);
+
+                let cardStyle =
+                  "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50 text-slate-800 cursor-pointer";
+                let badgeStyle = isDung
+                  ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                  : "bg-rose-100 text-rose-800 border-rose-200";
+
+                if (!isConfirmed) {
+                  if (isSelected) {
+                    cardStyle = isDung
+                      ? "border-emerald-600 bg-emerald-50 text-emerald-950 shadow-sm ring-2 ring-emerald-500/30"
+                      : "border-rose-600 bg-rose-50 text-rose-950 shadow-sm ring-2 ring-rose-500/30";
+                    badgeStyle = isDung
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-rose-600 text-white border-rose-600";
+                  }
+                } else {
+                  if (isCorrectOption) {
+                    cardStyle =
+                      "border-emerald-500 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/40 shadow-sm";
+                    badgeStyle = "bg-emerald-600 text-white border-emerald-600";
+                  } else if (isSelected && !isCorrectOption) {
+                    cardStyle =
+                      "border-rose-500 bg-rose-50 text-rose-900 ring-2 ring-rose-500/40 shadow-sm";
+                    badgeStyle = "bg-rose-600 text-white border-rose-600";
+                  } else {
+                    cardStyle = "border-slate-200 bg-slate-50/40 text-slate-400 opacity-50";
+                    badgeStyle = "bg-slate-100 text-slate-400 border-slate-200";
+                  }
+                }
+
+                return (
+                  <div
+                    key={option.id}
+                    onClick={() => {
+                      if (!isConfirmed) setSelectedOptionId(option.id);
+                    }}
+                    className={`flex items-center gap-4 p-5 rounded-2xl border-2 transition-all select-none ${cardStyle}`}
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center font-black text-sm shrink-0 transition-all ${badgeStyle}`}
+                    >
+                      {isDung ? "✓" : "✗"}
+                    </div>
+
+                    <div className="flex-1 font-bold text-lg tracking-wide">
+                      {option.content.toUpperCase()}
+                    </div>
+
+                    {isConfirmed && (
+                      <div className="shrink-0">
+                        {isCorrectOption ? (
+                          <CheckCircle2 className="w-6 h-6 text-emerald-600 animate-in zoom-in-50 duration-200" />
+                        ) : isSelected && !isCorrectOption ? (
+                          <XCircle className="w-6 h-6 text-rose-600 animate-in zoom-in-50 duration-200" />
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* ------------------------------------------------------------- */}
         {/* DẠNG 1: MULTIPLE CHOICE (Nhiều lựa chọn)                      */}
@@ -803,6 +941,8 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
             {!isConfirmed
               ? qType === "multiple_choice"
                 ? "Chọn 1 đáp án và bấm Xác nhận"
+                : qType === "single_true_false"
+                ? "Chọn Đúng hoặc Sai và bấm Xác nhận"
                 : qType === "true_false"
                 ? "Chọn Đúng/Sai cho tất cả các ý và bấm Xác nhận"
                 : "Nhập câu trả lời và bấm Xác nhận"

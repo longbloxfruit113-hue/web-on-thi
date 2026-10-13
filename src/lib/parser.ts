@@ -9,7 +9,7 @@ export interface ParsedQuestion {
   options: ParsedOption[];
   explanation: string;
   orderIndex: number;
-  type: "multiple_choice" | "true_false" | "short_answer";
+  type: "multiple_choice" | "true_false" | "short_answer" | "single_true_false";
 }
 
 export function parseRawQuizText(rawText: string): ParsedQuestion[] {
@@ -20,13 +20,15 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
   let currentOptions: ParsedOption[] = [];
   let currentExplanation = "";
   let inExplanation = false;
-  let currentType: "multiple_choice" | "true_false" | "short_answer" = "multiple_choice";
+  let currentType: "multiple_choice" | "true_false" | "short_answer" | "single_true_false" = "multiple_choice";
 
   const flushQuestion = () => {
     if (currentQuestion && currentQuestion.content) {
       // Determine question type if not explicitly set
       let finalType = currentType;
-      if (currentOptions.length === 0) {
+      if (currentType === "single_true_false") {
+        finalType = "single_true_false";
+      } else if (currentOptions.length === 0) {
         finalType = "short_answer";
       } else if (currentOptions.some((o) => ["a", "b", "c", "d"].includes(o.key.toLowerCase()) && (o.content.includes("[Đúng]") || o.content.includes("[Sai]")))) {
         finalType = "true_false";
@@ -51,29 +53,40 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const cleanLine = line.replace(/^[•\-\*\+\t\s]+/, "").trim();
 
     // Detect question type hint tag: [Đúng/Sai], [Trả lời ngắn], [Trắc nghiệm]
-    if (line.match(/^\[?(Đúng\s*[\/\-]\s*Sai|True\s*[\/\-]\s*False)\]?$/i)) {
+    if (cleanLine.match(/^\[?(Đúng\s*[\/\-]\s*Sai|True\s*[\/\-]\s*False)\]?$/i)) {
       currentType = "true_false";
       continue;
     }
-    if (line.match(/^\[?(Trả lời ngắn|Điền khuyết|Short Answer)\]?$/i)) {
+    if (cleanLine.match(/^\[?(Trả lời ngắn|Điền khuyết|Short Answer)\]?$/i)) {
       currentType = "short_answer";
       continue;
     }
 
     // Detect new question header: "Câu 1:", "Câu 1.", "1.", "Bài 1:"
-    const questionMatch = line.match(/^(?:Câu|Bài|\#)?\s*(\d+)[\.\:\-]\s*(.+)$/i);
+    const questionMatch = line.match(/^(?:(?:Câu|Bài|\#)\s*(\d+)[\.\:\-]?\s*(.*)|(\d+)[\.\:\-]\s*(.*))$/i);
     if (questionMatch) {
       flushQuestion();
+      const rest = (questionMatch[2] || questionMatch[4] || "").trim();
       currentQuestion = {
-        content: questionMatch[2].trim(),
+        content: rest,
       };
       continue;
     }
 
+    // Detect question statement line: "• Câu hỏi: ...", "Câu hỏi: ...", "Đề bài: ..."
+    const qContentMatch = cleanLine.match(/^(?:Câu hỏi|Nội dung câu hỏi|Đề bài|Nội dung)[\:\s\-]+(.+)$/i);
+    if (qContentMatch && currentQuestion) {
+      currentQuestion.content = currentQuestion.content
+        ? `${currentQuestion.content} ${qContentMatch[1].trim()}`
+        : qContentMatch[1].trim();
+      continue;
+    }
+
     // Detect True/False sub-statement: "a) Mệnh đề... [Đúng]" hoặc "a. Mệnh đề... -> Sai"
-    const tfMatch = line.match(/^([a-d])[\.\)\:\-]\s*(.+?)(?:[\s\:\-\>]*(?:\[|\()?)(Đúng|Sai|True|False)(?:\]|\))?$/i);
+    const tfMatch = cleanLine.match(/^([a-d])[\.\)\:\-]\s*(.+?)(?:[\s\:\-\>]*(?:\[|\()?)(Đúng|Sai|True|False)(?:\]|\))?$/i);
     if (tfMatch && currentQuestion) {
       inExplanation = false;
       currentType = "true_false";
@@ -90,7 +103,7 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
 
     // Detect standard options: "A.", "A)", "[A]", "A - ", "*A.", "A. ... (Đúng)", "A. ... *"
     let isOptMarkedCorrect = false;
-    let optLine = line;
+    let optLine = cleanLine;
     if (optLine.startsWith("*")) {
       isOptMarkedCorrect = true;
       optLine = optLine.substring(1).trim();
@@ -119,9 +132,21 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
 
     // Detect correct answer indicator:
     // "Đáp án đúng là: A", "Đáp án đúng: A", "Đáp án: A", "Đáp án chính xác: A", "Chọn: A", "Chọn A", "Key: A", "Ans: A", "Câu trả lời đúng: A"
-    const ansMatch = line.match(/^(?:Đáp án đúng là|Đáp án đúng|Đáp án chính xác|Đáp án|Câu trả lời đúng|Key|Ans|Chọn)[\:\s\-\.\=]+(.+)$/i);
+    const ansMatch = cleanLine.match(/^(?:Đáp án đúng là|Đáp án đúng|Đáp án chính xác|Đáp án|Câu trả lời đúng|Key|Ans|Chọn)[\:\s\-\.\=]+(.+)$/i);
     if (ansMatch && currentQuestion) {
       const rawAnsVal = ansMatch[1].trim();
+
+      // Check for single True/False answer ("Đúng", "Sai", "True", "False")
+      const isTfVal = /^(Đúng|Sai|True|False)$/i.test(rawAnsVal);
+      if (isTfVal && currentOptions.length === 0) {
+        currentType = "single_true_false";
+        const isDung = /^(Đúng|True)$/i.test(rawAnsVal);
+        currentOptions = [
+          { key: "1", content: "Đúng", isCorrect: isDung },
+          { key: "2", content: "Sai", isCorrect: !isDung },
+        ];
+        continue;
+      }
 
       // Check if it starts with letter A-D (e.g. "A", "A.", "(A)", "[A]", "A - Nội dung", "A: Nội dung")
       const letterMatch = rawAnsVal.match(/^\(?\[?([A-D])(?:\.|\)|\:|\-|\s|\]|$)/i);
@@ -165,7 +190,7 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
     }
 
     // Detect explanation indicator: "Giải thích:", "Lời giải:", "Hướng dẫn giải:"
-    const expMatch = line.match(/^(?:Giải thích|Lời giải|Hướng dẫn giải|Lý do|Căn cứ)[\:\s\-]+(.*)$/i);
+    const expMatch = cleanLine.match(/^(?:Giải thích|Lời giải|Hướng dẫn giải|Lý do|Căn cứ)[\:\s\-]+(.*)$/i);
     if (expMatch && currentQuestion) {
       inExplanation = true;
       currentExplanation += (expMatch[1] ? expMatch[1] + " " : "");

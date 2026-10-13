@@ -67,7 +67,8 @@ export default function AdminPage() {
 
   // Form states: Manual Question
   const [manualQuizId, setManualQuizId] = useState("");
-  const [manualType, setManualType] = useState<"multiple_choice" | "true_false" | "short_answer">("multiple_choice");
+  const [manualType, setManualType] = useState<"multiple_choice" | "true_false" | "short_answer" | "single_true_false">("multiple_choice");
+  const [manualSingleTfAnswer, setManualSingleTfAnswer] = useState<boolean>(true); // true = Đúng, false = Sai
   const [manualContent, setManualContent] = useState("");
   const [manualExplanation, setManualExplanation] = useState("");
   const [manualShortAnswer, setManualShortAnswer] = useState("");
@@ -365,7 +366,12 @@ export default function AdminPage() {
     }
 
     let submitOptions = manualOptions;
-    if (manualType === "true_false") {
+    if (manualType === "single_true_false") {
+      submitOptions = [
+        { content: "Đúng", isCorrect: manualSingleTfAnswer === true },
+        { content: "Sai", isCorrect: manualSingleTfAnswer === false },
+      ];
+    } else if (manualType === "true_false") {
       submitOptions = manualTfStatements;
     } else if (manualType === "short_answer") {
       if (!manualShortAnswer.trim()) {
@@ -393,6 +399,7 @@ export default function AdminPage() {
         setManualContent("");
         setManualExplanation("");
         setManualShortAnswer("");
+        setManualSingleTfAnswer(true);
         setManualOptions([
           { content: "", isCorrect: true },
           { content: "", isCorrect: false },
@@ -425,16 +432,22 @@ D. 1986
 Đáp án: B
 Giải thích: Chiến thắng Điện Biên Phủ diễn ra ngày 7/5/1954, kết thúc thắng lợi cuộc kháng chiến chống Pháp.
 
---- DẠNG 2: TRẮC NGHIỆM ĐÚNG / SAI ---
-Câu 2: Xét tính đúng/sai của các phát biểu sau về động năng và thế năng:
+--- DẠNG 2: TRẮC NGHIỆM ĐÚNG / SAI (1 NHẬN ĐỊNH) ---
+Câu 2:
+• Câu hỏi: Duy trì chế độ quân chủ chuyên chế là nguyên nhân căn bản khiến phong trào cách mạng ở Trung Quốc (1919 – 1945) diễn ra phức tạp và chưa giành được thắng lợi triệt để.
+• Đáp án: Sai
+• Giải thích: Lực lượng cách mạng còn phân tán và sự can thiệp của các nước đế quốc mới là nguyên nhân căn bản.
+
+--- DẠNG 3: TRẮC NGHIỆM ĐÚNG / SAI THEO MỆNH ĐỀ (CHÙM Ý) ---
+Câu 3: Xét tính đúng/sai của các phát biểu sau về động năng và thế năng:
 a) Động năng chỉ phụ thuộc vào khối lượng của vật [Sai]
 b) Thế năng phụ thuộc vào khối lượng và độ cao của vật [Đúng]
 c) Khi rơi tự do, thế năng chuyển hóa thành động năng [Đúng]
 d) Cơ năng không được bảo toàn khi không có ma sát [Sai]
 Giải thích: Động năng phụ thuộc cả khối lượng và vận tốc: W_đ = 0.5*m*v^2.
 
---- DẠNG 3: TRẮC NGHIỆM TRẢ LỜI NGẮN ---
-Câu 3: Một cần cẩu thực hiện công 12000 J trong thời gian 30 giây. Công suất hoạt động của cần cẩu là bao nhiêu Watt (W)?
+--- DẠNG 4: TRẮC NGHIỆM TRẢ LỜI NGẮN ---
+Câu 4: Một cần cẩu thực hiện công 12000 J trong thời gian 30 giây. Công suất hoạt động của cần cẩu là bao nhiêu Watt (W)?
 Đáp án: 400
 Giải thích: Công suất P = A / t = 12000 / 30 = 400 W.`;
     setRawText(sample);
@@ -1231,14 +1244,15 @@ Giải thích: Công suất P = A / t = 12000 / 30 = 400 W.`;
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 font-medium"
               >
                 <option value="multiple_choice">1. Trắc nghiệm 4 lựa chọn (A, B, C, D)</option>
-                <option value="true_false">2. Trắc nghiệm Đúng / Sai (Đánh giá các mệnh đề a, b, c, d)</option>
-                <option value="short_answer">3. Trắc nghiệm Trả lời ngắn (Điền đáp án, kết quả, số liệu)</option>
+                <option value="single_true_false">2. Trắc nghiệm Đúng / Sai (1 câu nhận định: Chọn Đúng hoặc Sai)</option>
+                <option value="true_false">3. Trắc nghiệm Đúng / Sai chùm (Đánh giá các mệnh đề a, b, c, d)</option>
+                <option value="short_answer">4. Trắc nghiệm Trả lời ngắn (Điền đáp án, kết quả, số liệu)</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Nội dung câu hỏi *
+                Nội dung câu hỏi / nhận định *
               </label>
               <textarea
                 rows={3}
@@ -1247,6 +1261,8 @@ Giải thích: Công suất P = A / t = 12000 / 30 = 400 W.`;
                 placeholder={
                   manualType === "multiple_choice"
                     ? "Ví dụ: Đạo hàm của hàm số y = x^2 là gì?"
+                    : manualType === "single_true_false"
+                    ? "Ví dụ: Duy trì chế độ quân chủ chuyên chế là nguyên nhân căn bản khiến phong trào cách mạng ở Trung Quốc (1919 – 1945) diễn ra phức tạp và chưa giành được thắng lợi triệt để."
                     : manualType === "true_false"
                     ? "Ví dụ: Xét tính đúng hoặc sai của các mệnh đề sau về cơ năng:"
                     : "Ví dụ: Một vật có công 1200J thực hiện trong 30s. Tính công suất (W) của vật."
@@ -1255,6 +1271,62 @@ Giải thích: Công suất P = A / t = 12000 / 30 = 400 W.`;
                 required
               />
             </div>
+
+            {/* DẠNG: Single True / False (1 nhận định chọn Đúng hoặc Sai) */}
+            {manualType === "single_true_false" && (
+              <div className="space-y-3 p-5 rounded-2xl bg-slate-50 border border-slate-200">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Chọn đáp án đúng của nhận định trên (Bấm chọn ĐÚNG hoặc SAI):
+                </label>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setManualSingleTfAnswer(true)}
+                    className={`p-4 rounded-xl border-2 flex items-center justify-center gap-2.5 font-bold text-sm transition-all cursor-pointer ${
+                      manualSingleTfAnswer === true
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm ring-2 ring-emerald-500/20"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white ${
+                        manualSingleTfAnswer === true ? "bg-emerald-600" : "bg-slate-300"
+                      }`}
+                    >
+                      ✓
+                    </span>
+                    ĐÚNG
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setManualSingleTfAnswer(false)}
+                    className={`p-4 rounded-xl border-2 flex items-center justify-center gap-2.5 font-bold text-sm transition-all cursor-pointer ${
+                      manualSingleTfAnswer === false
+                        ? "border-rose-500 bg-rose-50 text-rose-800 shadow-sm ring-2 ring-rose-500/20"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white ${
+                        manualSingleTfAnswer === false ? "bg-rose-600" : "bg-slate-300"
+                      }`}
+                    >
+                      ✗
+                    </span>
+                    SAI
+                  </button>
+                </div>
+
+                <div className="text-[11px] text-slate-500 bg-white p-3 rounded-xl border border-slate-200 flex items-center gap-2">
+                  <span className="font-semibold text-blue-600 shrink-0">💡 Chú thích:</span>
+                  <span>
+                    Khi vào phòng thi làm bài, câu này sẽ xuất hiện kèm 2 nút bấm <strong>Đúng</strong> và <strong>Sai</strong> để học sinh làm bài và chấm điểm.
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* DẠNG 1: 4 Options (Multiple Choice) */}
             {manualType === "multiple_choice" && (
