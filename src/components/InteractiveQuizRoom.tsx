@@ -115,6 +115,32 @@ function normalizeAnswer(str: string): string {
     .replace(/[^\w\d\.\-\+áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]/gi, "");
 }
 
+// Flexible short answer matcher: allows omitting units (e.g. "11,2" matches "11,2 gam")
+function isShortAnswerMatch(userInput: string, expected: string): boolean {
+  const normInput = normalizeAnswer(userInput);
+  const normExpected = normalizeAnswer(expected);
+  if (!normInput) return false;
+  if (normInput === normExpected) return true;
+
+  const numRegex = /^([\+\-]?\d+(?:\.\d+)?)(.*)$/;
+  const inputMatch = normInput.match(numRegex);
+  const expectedMatch = normExpected.match(numRegex);
+
+  if (inputMatch && expectedMatch) {
+    const inputNum = parseFloat(inputMatch[1]);
+    const expectedNum = parseFloat(expectedMatch[1]);
+    if (!Number.isNaN(inputNum) && !Number.isNaN(expectedNum) && inputNum === expectedNum) {
+      const inputUnit = inputMatch[2].trim();
+      const expectedUnit = expectedMatch[2].trim();
+      // Match if user omitted unit, or unit is a prefix/match (e.g. "g" vs "gam")
+      if (!inputUnit || !expectedUnit || expectedUnit.startsWith(inputUnit) || inputUnit.startsWith(expectedUnit)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function InteractiveQuizRoom({ quiz, subject }: Props) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -221,12 +247,10 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
         },
       }));
     } else if (qType === "short_answer") {
-      const normInput = normalizeAnswer(shortAnswerInput);
       // Check against any option marked correct or option content
-      const matched = currentQuestion.options.some((opt) => {
-        const normExpected = normalizeAnswer(opt.content);
-        return normInput === normExpected;
-      });
+      const matched = currentQuestion.options.some((opt) =>
+        isShortAnswerMatch(shortAnswerInput, opt.content)
+      );
       isThisQuestionCorrect = matched;
 
       const firstExpected = currentQuestion.options[0]?.content || "";
@@ -565,10 +589,9 @@ export function InteractiveQuizRoom({ quiz, subject }: Props) {
         return tfSelections[opt.id] === Boolean(opt.is_correct);
       });
     } else if (qType === "short_answer") {
-      const normInput = normalizeAnswer(shortAnswerInput);
-      isCurrentCorrect = currentQuestion.options.some((opt) => {
-        return normInput === normalizeAnswer(opt.content);
-      });
+      isCurrentCorrect = currentQuestion.options.some((opt) =>
+        isShortAnswerMatch(shortAnswerInput, opt.content)
+      );
     }
   }
 
