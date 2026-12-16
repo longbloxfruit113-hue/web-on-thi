@@ -26,7 +26,14 @@ export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  const [activeTab, setActiveTab] = useState<"parser" | "materials" | "quizzes" | "manual" | "subjects">("parser");
+  const [activeTab, setActiveTab] = useState<"parser" | "practice" | "materials" | "quizzes" | "manual" | "subjects">("parser");
+
+  // Form states: Luyện đề (Admin)
+  const [practiceSubjectId, setPracticeSubjectId] = useState("luyen-de");
+  const [practiceTitle, setPracticeTitle] = useState("");
+  const [practiceRawText, setPracticeRawText] = useState("");
+  const [practicePreview, setPracticePreview] = useState<any[]>([]);
+  const [isParsingPractice, setIsParsingPractice] = useState(false);
 
   // Data states
   const [subjects, setSubjects] = useState<any[]>([]);
@@ -421,6 +428,64 @@ export default function AdminPage() {
     }
   };
 
+  const handlePracticeParse = async (saveDirectly: boolean) => {
+    if (!practiceRawText.trim()) {
+      showToast("error", "Vui lòng dán danh sách câu hỏi, đáp án và giải thích vào ô nhập liệu!");
+      return;
+    }
+    if (saveDirectly && !practiceTitle.trim()) {
+      showToast("error", "Vui lòng nhập Tên đề luyện tập trước khi lưu!");
+      return;
+    }
+
+    setIsParsingPractice(true);
+    try {
+      if (!saveDirectly) {
+        const res = await fetch("/api/admin/parse-batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rawText: practiceRawText,
+            saveDirectly: false,
+          }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          setPracticePreview(data.data);
+          showToast("success", `Đã nhận diện ${data.count} câu hỏi! Kiểm tra lại loại câu hỏi & đáp án bên dưới.`);
+        } else {
+          showToast("error", data.error || "Không bóc tách được câu hỏi");
+        }
+      } else {
+        const res = await fetch("/api/practice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subjectId: practiceSubjectId || "luyen-de",
+            title: practiceTitle.trim(),
+            uploaderName: "Admin",
+            rawText: practiceRawText,
+            questions: practicePreview.length > 0 ? practicePreview : undefined,
+          }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast("success", data.message || "Đã tạo đề luyện tập thành công!");
+          setPracticeTitle("");
+          setPracticeRawText("");
+          setPracticePreview([]);
+          loadInitialData();
+        } else {
+          showToast("error", data.error || "Lỗi khi lưu đề luyện tập");
+        }
+      }
+    } catch (err: any) {
+      showToast("error", err.message);
+    } finally {
+      setIsParsingPractice(false);
+    }
+  };
+
   // Sample batch text template
   const loadSampleBatchText = () => {
     const sample = `--- DẠNG 1: TRẮC NGHIỆM NHIỀU LỰA CHỌN ---
@@ -585,6 +650,18 @@ Giải thích: Công suất P = A / t = 12000 / 30 = 400 W.`;
         >
           <Sparkles className="w-4 h-4" />
           ⚡ Xử lý thông tin tự động tạo Quiz
+        </button>
+
+        <button
+          onClick={() => setActiveTab("practice")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+            activeTab === "practice"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          Luyện Đề (Dán Đề Dài)
         </button>
 
         <button
@@ -1583,6 +1660,195 @@ Giải thích: Công suất P = A / t = 12000 / 30 = 400 W.`;
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: LUYỆN ĐỀ (Admin dán danh sách dài tự nhận diện cả 4 dạng) */}
+      {activeTab === "practice" && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
+            <div>
+              <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-indigo-600" />
+                Thêm Đề Vào Mục Luyện Đề (Tự Nhận Diện Danh Sách Dài)
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                Dán danh sách dài đúng trình tự (Câu hỏi → Đáp án → Đáp án đúng → Giải thích). Hệ thống tự phân loại Trắc nghiệm 4 lựa chọn, Đúng/Sai đơn, Đúng/Sai chùm (a, b, c, d) và Trả lời ngắn.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nơi hiển thị đề luyện tập *
+                </label>
+                <select
+                  value={practiceSubjectId}
+                  onChange={(e) => setPracticeSubjectId(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="luyen-de">Mục Luyện đề chung (Trang chủ /luyen-de)</option>
+                  {subjects
+                    .filter((s) => s.slug !== "luyen-de")
+                    .map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        Môn {sub.name} (Tab Luyện Đề)
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tên đề luyện tập *
+                </label>
+                <input
+                  type="text"
+                  value={practiceTitle}
+                  onChange={(e) => setPracticeTitle(e.target.value)}
+                  placeholder="Ví dụ: Đề luyện tập tổng hợp số 1"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Dán danh sách câu hỏi, đáp án, đáp án đúng và giải thích *
+              </label>
+              <textarea
+                rows={12}
+                value={practiceRawText}
+                onChange={(e) => {
+                  setPracticeRawText(e.target.value);
+                  setPracticePreview([]);
+                }}
+                placeholder={`Ví dụ:\nCâu 1: Chiến thắng Điện Biên Phủ diễn ra năm nào?\nA. 1945\nB. 1954\nC. 1975\nD. 1986\nĐáp án đúng: B\nGiải thích: Ngày 7/5/1954.\n\nCâu 2: Duy trì chế độ quân chủ chuyên chế là nguyên nhân căn bản...\nĐáp án: Sai\nGiải thích: Nguyên nhân căn bản là sự phân tán lực lượng.\n\nCâu 3: Xét tính đúng/sai:\na) Ý thứ nhất [Đúng]\nb) Ý thứ hai [Sai]\nGiải thích: ...\n\nCâu 4: 12000 / 30 bằng bao nhiêu?\nĐáp án: 400\nGiải thích: P = A / t = 400.`}
+                className="w-full p-4 rounded-2xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 leading-relaxed"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={isParsingPractice}
+                onClick={() => handlePracticeParse(false)}
+                className="px-5 py-3 rounded-xl bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                Xem trước & Kiểm tra nhận diện
+              </button>
+
+              <button
+                type="button"
+                disabled={isParsingPractice}
+                onClick={() => handlePracticeParse(true)}
+                className="px-6 py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-sm cursor-pointer"
+              >
+                {isParsingPractice ? "Đang xử lý..." : "Lưu & Đăng lên Luyện đề"}
+              </button>
+            </div>
+
+            {practicePreview.length > 0 && (
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <h4 className="font-bold text-slate-900 text-sm">
+                  Kết quả nhận diện ({practicePreview.length} câu hỏi):
+                </h4>
+                <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
+                  {practicePreview.map((item, idx) => (
+                    <div key={idx} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800">
+                          Câu {idx + 1}
+                        </span>
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">
+                          {item.type === "multiple_choice"
+                            ? "Trắc nghiệm 4 lựa chọn"
+                            : item.type === "single_true_false"
+                            ? "Đúng / Sai (1 nhận định)"
+                            : item.type === "true_false"
+                            ? "Đúng / Sai chùm"
+                            : "Trả lời ngắn"}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-sm text-slate-900">
+                        <MathText content={item.content} />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {item.options.map((opt: any, oIdx: number) => (
+                          <div
+                            key={oIdx}
+                            className={`p-2 rounded-xl border flex items-center gap-2 ${
+                              opt.isCorrect
+                                ? "bg-emerald-50 border-emerald-400 text-emerald-900 font-semibold"
+                                : "bg-white border-slate-200 text-slate-700"
+                            }`}
+                          >
+                            <span className="font-bold">{opt.key}.</span>
+                            <MathText content={opt.content} />
+                            {opt.isCorrect && (
+                              <span className="ml-auto px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-800 font-bold">
+                                Đúng
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      {item.explanation && (
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                          <strong>Giải thích: </strong>
+                          <MathText content={item.explanation} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Danh sách đề luyện tập hiện có */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-4">
+            <h4 className="font-bold text-slate-900 text-base">
+              Danh Sách Đề Luyện Tập Đã Đăng (
+              {quizzes.filter((q) => String(q.slug || "").startsWith("luyen-de-")).length})
+            </h4>
+            {quizzes.filter((q) => String(q.slug || "").startsWith("luyen-de-")).length === 0 ? (
+              <p className="text-xs text-slate-400 italic">Chưa có đề luyện tập nào.</p>
+            ) : (
+              <div className="space-y-3">
+                {quizzes
+                  .filter((q) => String(q.slug || "").startsWith("luyen-de-"))
+                  .map((quiz) => (
+                    <div
+                      key={quiz.id}
+                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700">
+                            {quiz.subject_name || "Luyện đề"}
+                          </span>
+                          <h5 className="font-semibold text-slate-900 text-sm">{quiz.title}</h5>
+                          <span className="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-medium">
+                            {quiz.question_count || 0} câu
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-slate-400 font-mono">/{quiz.slug}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteQuiz(quiz.id, quiz.title)}
+                        className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                        Xóa đề
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       )}
