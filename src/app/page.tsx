@@ -59,6 +59,29 @@ const colorStyles: Record<string, { bg: string; text: string; border: string; ba
 export default async function HomePage() {
   const subjects = (await getSubjects()) as any[];
 
+  const isKhtnSubject = (s: any) =>
+    ["vat-ly", "vat-li", "hoa-hoc", "sinh-hoc"].includes(s.slug) ||
+    /^(vật l[íý]|hóa học|sinh học)$/i.test((s.name || "").trim());
+
+  const khtnSubjects = subjects.filter(isKhtnSubject);
+  const otherSubjects = subjects.filter((s) => !isKhtnSubject(s));
+
+  const khtnCard =
+    khtnSubjects.length > 0
+      ? {
+          id: "khoa-hoc-tu-nhien",
+          name: "Khoa học tự nhiên",
+          slug: "khoa-hoc-tu-nhien",
+          description: "Tổng hợp 3 phân môn: Vật lí, Hóa học, Sinh học (Lý thuyết & Kiểm tra).",
+          icon: "Atom",
+          color: "emerald",
+          quiz_count: khtnSubjects.reduce((sum, s) => sum + Number(s.quiz_count || 0), 0),
+          material_count: khtnSubjects.reduce((sum, s) => sum + Number(s.material_count || 0), 0),
+        }
+      : null;
+
+  const displaySubjects = khtnCard ? [...otherSubjects, khtnCard] : otherSubjects;
+
   return (
     <div className="space-y-16 pb-12">
       {/* Hero Section */}
@@ -152,7 +175,7 @@ export default async function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {subjects.map((subject) => {
+          {displaySubjects.map((subject) => {
             const Icon = iconMap[subject.icon] || BookOpen;
             const style = colorStyles[subject.color] || colorStyles.blue;
 
