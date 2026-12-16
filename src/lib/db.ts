@@ -140,3 +140,39 @@ export const getQuizById = async (id: string) => {
   quiz.questions = questions;
   return quiz;
 };
+
+export const getPracticeQuizzes = async () => {
+  const res = await client.execute(`
+    SELECT q.*, (SELECT COUNT(*) FROM questions qu WHERE qu.quiz_id = q.id) as question_count
+    FROM quizzes q
+    WHERE q.slug LIKE 'luyen-de-%'
+    ORDER BY q.created_at DESC
+  `);
+  return res.rows as any[];
+};
+
+export const getQuizBySlugOnly = async (slug: string) => {
+  const quizRes = await client.execute({
+    sql: "SELECT * FROM quizzes WHERE slug = ?",
+    args: [slug],
+  });
+  const quiz = (quizRes.rows[0] as any) || null;
+  if (!quiz) return null;
+
+  const questionsRes = await client.execute({
+    sql: "SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC",
+    args: [quiz.id],
+  });
+  const questions = questionsRes.rows as any[];
+
+  for (const q of questions) {
+    const optsRes = await client.execute({
+      sql: "SELECT * FROM options WHERE question_id = ? ORDER BY id ASC",
+      args: [q.id],
+    });
+    q.options = optsRes.rows as any[];
+  }
+
+  quiz.questions = questions;
+  return quiz;
+};

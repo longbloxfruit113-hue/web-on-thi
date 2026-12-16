@@ -261,7 +261,9 @@ export function PracticeUploadSection({
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900">
-                Tải Lên Đề Cương Môn {subjectName}
+                {subjectSlug === "luyen-de"
+                  ? "Tải Lên Đề Cương Luyện Đề"
+                  : `Tải Lên Đề Cương Môn ${subjectName}`}
               </h3>
               <p className="text-xs text-slate-500">
                 Hỗ trợ đọc ảnh chụp đề cương hoặc dán văn bản. Tự động nhận diện trắc nghiệm, Đúng/Sai, trả lời ngắn (không cần giải thích).
@@ -503,7 +505,11 @@ export function PracticeUploadSection({
                   {quiz.question_count} câu hỏi
                 </span>
                 <Link
-                  href={`/mon-hoc/${subjectSlug}/lam-bai/${quiz.slug}`}
+                  href={
+                    subjectSlug === "luyen-de"
+                      ? `/luyen-de/${quiz.slug}`
+                      : `/mon-hoc/${subjectSlug}/lam-bai/${quiz.slug}`
+                  }
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-colors shadow-xs"
                 >
                   <PlayCircle className="w-4 h-4" />

@@ -19,11 +19,20 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { subjectId, title, uploaderName, rawText, questions } = body;
 
-    if (!subjectId || !title || !String(title).trim()) {
+    if (!title || !String(title).trim()) {
       return NextResponse.json(
         { success: false, error: "Vui lòng nhập tên đề cương / bài luyện đề" },
         { status: 400 }
       );
+    }
+
+    let targetSubjectId = subjectId;
+    if (!targetSubjectId || targetSubjectId === "luyen-de" || targetSubjectId === "general") {
+      targetSubjectId = "sub-luyen-de";
+      await db.prepare(`
+        INSERT OR IGNORE INTO subjects (id, name, slug, description, icon, color, order_index)
+        VALUES ('sub-luyen-de', 'Luyện đề', 'luyen-de', 'Kho đề cương luyện tập cộng đồng', 'FileText', 'violet', 999)
+      `).run();
     }
 
     const parsedQuestions =
@@ -53,7 +62,7 @@ export async function POST(request: Request) {
     const statements: { sql: string; args: any[] }[] = [
       {
         sql: `INSERT INTO quizzes (id, subject_id, title, slug, description, time_limit) VALUES (?, ?, ?, ?, ?, ?)`,
-        args: [quizId, subjectId, cleanTitle, slug, description, timeLimit],
+        args: [quizId, targetSubjectId, cleanTitle, slug, description, timeLimit],
       },
     ];
 

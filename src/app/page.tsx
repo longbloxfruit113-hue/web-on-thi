@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 import Link from "next/link";
-import { getSubjects } from "@/lib/db";
+import { getSubjects, getPracticeQuizzes } from "@/lib/db";
 import {
   BookOpen,
   Calculator,
@@ -26,6 +26,7 @@ const iconMap: Record<string, any> = {
   Atom: Atom,
   Landmark: Landmark,
   BookOpen: BookOpen,
+  FileText: FileText,
 };
 
 // Color styles mapping for subject badges & cards
@@ -58,13 +59,14 @@ const colorStyles: Record<string, { bg: string; text: string; border: string; ba
 
 export default async function HomePage() {
   const subjects = (await getSubjects()) as any[];
+  const practiceQuizzes = (await getPracticeQuizzes()) as any[];
 
   const isKhtnSubject = (s: any) =>
     ["vat-ly", "vat-li", "hoa-hoc", "sinh-hoc"].includes(s.slug) ||
     /^(vật l[íý]|hóa học|sinh học)$/i.test((s.name || "").trim());
 
   const khtnSubjects = subjects.filter(isKhtnSubject);
-  const otherSubjects = subjects.filter((s) => !isKhtnSubject(s));
+  const otherSubjects = subjects.filter((s) => !isKhtnSubject(s) && s.slug !== "luyen-de");
 
   const khtnCard =
     khtnSubjects.length > 0
@@ -77,10 +79,27 @@ export default async function HomePage() {
           color: "emerald",
           quiz_count: khtnSubjects.reduce((sum, s) => sum + Number(s.quiz_count || 0), 0),
           material_count: khtnSubjects.reduce((sum, s) => sum + Number(s.material_count || 0), 0),
+          href: "/mon-hoc/khoa-hoc-tu-nhien",
         }
       : null;
 
-  const displaySubjects = khtnCard ? [...otherSubjects, khtnCard] : otherSubjects;
+  const luyenDeCard = {
+    id: "luyen-de",
+    name: "Luyện đề",
+    slug: "luyen-de",
+    description: "Tải ảnh hoặc văn bản đề cương lên để tự động bóc tách câu hỏi và luyện tập chung.",
+    icon: "FileText",
+    color: "violet",
+    quiz_count: practiceQuizzes.length,
+    material_count: 0,
+    href: "/luyen-de",
+  };
+
+  const displaySubjects = [
+    ...otherSubjects,
+    ...(khtnCard ? [khtnCard] : []),
+    luyenDeCard,
+  ];
 
   return (
     <div className="space-y-16 pb-12">
@@ -215,7 +234,7 @@ export default async function HomePage() {
                   </div>
 
                   <Link
-                    href={`/mon-hoc/${subject.slug}`}
+                    href={subject.href || `/mon-hoc/${subject.slug}`}
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white font-medium text-sm hover:bg-blue-600 transition-colors shadow-xs"
                   >
                     Vào phòng học
