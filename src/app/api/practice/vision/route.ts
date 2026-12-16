@@ -22,9 +22,9 @@ export async function POST(request: Request) {
       {
         text: `Hãy đọc chính xác toàn bộ đề thi / đề cương trong các ảnh sau và chuyển thành văn bản chuẩn để hệ thống nhập liệu tự động.
 
-QUY TẮC ĐỊNH DẠNG BẮT BUỘC:
+QUY TẮC ĐỊNH DẠNG BẮT BUỘC (MỖI Ý 1 DÒNG RIÊNG BIỆT):
 1. Bỏ qua tiêu đề chung như "PHẦN I...", "PHẦN II...", số trang.
-2. Với câu trắc nghiệm nhiều lựa chọn (A, B, C, D):
+2. Với câu trắc nghiệm nhiều lựa chọn (A, B, C, D) — BẮT BUỘC mỗi phương án A, B, C, D và dòng Đáp án phải xuống dòng riêng:
 Câu <số>: <nội dung câu hỏi>
 A. <nội dung A>
 B. <nội dung B>
@@ -60,7 +60,7 @@ Câu <số>: <nội dung câu hỏi>
     }
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
