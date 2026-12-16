@@ -109,6 +109,7 @@ function normalizeAnswer(str: string): string {
   return str
     .toLowerCase()
     .trim()
+    .replace(/[\.\,\;\:\!\?\s]+$/g, "") // Strip trailing punctuation like "3."
     .replace(/\s+/g, " ")
     .replace(/,/g, ".") // Treat 0,5 as 0.5
     .replace(/[^\w\d\.\-\+áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]/gi, "");

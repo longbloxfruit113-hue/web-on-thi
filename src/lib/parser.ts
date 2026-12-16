@@ -236,7 +236,7 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
         currentType = "short_answer";
         currentOptions.push({
           key: "ans",
-          content: rawAnsVal,
+          content: rawAnsVal.replace(/[\.\!\s]+$/g, "").trim(),
           isCorrect: true,
         });
       }
