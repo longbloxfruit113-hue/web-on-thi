@@ -13,7 +13,23 @@ export interface ParsedQuestion {
 }
 
 export function parseRawQuizText(rawText: string): ParsedQuestion[] {
-  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  // Pre-process: split inline options like "A. foo B. bar" or "A) foo B) bar" onto separate lines (common in OCR)
+  const rawLines = rawText.split(/\r?\n/);
+  const expandedLines: string[] = [];
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    // Split before B., C., D. when preceded by whitespace and another option already on the line
+    if (/^(?:\*?\[?[A-D]\]?[\.\)\:\-])\s+/.test(trimmed)) {
+      const parts = trimmed.split(/(?=\s+\*?\[?[B-D]\]?[\.\)\:])/);
+      for (const p of parts) {
+        if (p.trim()) expandedLines.push(p.trim());
+      }
+    } else {
+      expandedLines.push(trimmed);
+    }
+  }
+  const lines = expandedLines;
   const questions: ParsedQuestion[] = [];
 
   let currentQuestion: Partial<ParsedQuestion> | null = null;

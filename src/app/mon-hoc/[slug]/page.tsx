@@ -9,6 +9,7 @@ import {
   getQuizzesBySubjectId,
   getSubjects,
 } from "@/lib/db";
+import { PracticeUploadSection } from "@/components/PracticeUploadSection";
 import {
   BookOpen,
   FileText,
@@ -20,6 +21,7 @@ import {
   CheckCircle,
   Sparkles,
   ChevronRight,
+  Upload,
 } from "lucide-react";
 
 export default async function SubjectDetailPage({
@@ -38,7 +40,9 @@ export default async function SubjectDetailPage({
   }
 
   const materials = await getMaterialsBySubjectId(subject.id);
-  const quizzes = await getQuizzesBySubjectId(subject.id);
+  const allQuizzes = await getQuizzesBySubjectId(subject.id);
+  const examQuizzes = allQuizzes.filter((q) => !String(q.slug || "").startsWith("luyen-de-"));
+  const practiceQuizzes = allQuizzes.filter((q) => String(q.slug || "").startsWith("luyen-de-"));
   const activeTab = tab ? tab : (materials.length > 0 ? "kien-thuc" : "kiem-tra");
 
   return (
@@ -73,14 +77,18 @@ export default async function SubjectDetailPage({
             </div>
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100">
               <PlayCircle className="w-4 h-4 text-emerald-600" />
-              <span>{quizzes.length} bài kiểm tra trắc nghiệm</span>
+              <span>{examQuizzes.length} bài kiểm tra trắc nghiệm</span>
             </div>
-            {quizzes.length > 0 && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100">
+              <Upload className="w-4 h-4 text-indigo-600" />
+              <span>{practiceQuizzes.length} đề luyện tập</span>
+            </div>
+            {examQuizzes.length > 0 && (
               <Link
-                href={`/mon-hoc/${subject.slug}/lam-bai/${quizzes[0].slug}`}
+                href={`/mon-hoc/${subject.slug}/lam-bai/${examQuizzes[0].slug}`}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 transition-colors shadow-xs"
               >
-                Vào làm bài kiểm tra {quizzes[0].title} ngay
+                Vào làm bài kiểm tra {examQuizzes[0].title} ngay
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             )}
@@ -89,7 +97,7 @@ export default async function SubjectDetailPage({
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-3 border-b border-slate-200 pb-1">
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-1">
         <Link
           href={`/mon-hoc/${subject.slug}?tab=kien-thuc`}
           className={`flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all ${
@@ -111,7 +119,19 @@ export default async function SubjectDetailPage({
           }`}
         >
           <CheckCircle className="w-4 h-4" />
-          Bài Kiểm Tra & Quiz ({quizzes.length})
+          Bài Kiểm Tra & Quiz ({examQuizzes.length})
+        </Link>
+
+        <Link
+          href={`/mon-hoc/${subject.slug}?tab=luyen-de`}
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all ${
+            activeTab === "luyen-de"
+              ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/20"
+              : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+          }`}
+        >
+          <Upload className="w-4 h-4" />
+          Luyện Đề ({practiceQuizzes.length})
         </Link>
       </div>
 
@@ -186,7 +206,7 @@ export default async function SubjectDetailPage({
             </span>
           </div>
 
-          {quizzes.length === 0 ? (
+          {examQuizzes.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300">
               <PlayCircle className="w-12 h-12 text-slate-300 mx-auto mb-3" />
               <p className="text-slate-600 font-medium">Chưa có bài kiểm tra nào cho môn học này.</p>
@@ -194,7 +214,7 @@ export default async function SubjectDetailPage({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {quizzes.map((quiz, index) => (
+              {examQuizzes.map((quiz, index) => (
                 <div
                   key={quiz.id}
                   className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs hover:shadow-md hover:border-emerald-300 transition-all flex flex-col justify-between group"
@@ -236,6 +256,16 @@ export default async function SubjectDetailPage({
             </div>
           )}
         </div>
+      )}
+
+      {/* Tab 3: Luyện đề (Upload ảnh/văn bản đề cương công khai) */}
+      {activeTab === "luyen-de" && (
+        <PracticeUploadSection
+          subjectId={subject.id}
+          subjectSlug={subject.slug}
+          subjectName={subject.name}
+          practiceQuizzes={practiceQuizzes}
+        />
       )}
     </div>
   );

@@ -10,6 +10,7 @@ import {
   FileText,
   GraduationCap,
   PlayCircle,
+  Upload,
 } from "lucide-react";
 
 export default async function KhoaHocTuNhienPage() {
@@ -82,20 +83,27 @@ export default async function KhoaHocTuNhienPage() {
               </div>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-slate-100 grid grid-cols-2 gap-3">
+            <div className="mt-6 pt-4 border-t border-slate-100 grid grid-cols-3 gap-2">
               <Link
                 href={`/mon-hoc/${sub.slug}?tab=kien-thuc`}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-semibold text-sm hover:bg-blue-100 transition-colors"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-semibold text-xs hover:bg-blue-100 transition-colors"
               >
-                <BookOpen className="w-4 h-4" />
+                <BookOpen className="w-3.5 h-3.5" />
                 Lý thuyết
               </Link>
               <Link
                 href={`/mon-hoc/${sub.slug}?tab=kiem-tra`}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition-colors shadow-xs"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 transition-colors shadow-xs"
               >
-                <PlayCircle className="w-4 h-4" />
+                <PlayCircle className="w-3.5 h-3.5" />
                 Kiểm tra
+              </Link>
+              <Link
+                href={`/mon-hoc/${sub.slug}?tab=luyen-de`}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-700 transition-colors shadow-xs"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Luyện đề
               </Link>
             </div>
           </div>
