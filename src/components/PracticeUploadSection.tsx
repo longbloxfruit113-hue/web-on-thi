@@ -75,6 +75,46 @@ export function PracticeUploadSection({
     });
   };
 
+  const fileToBase64 = (file: File): Promise<{ base64: string; mimeType: string }> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || "");
+        const base64 = result.split(",")[1] || "";
+        resolve({ base64, mimeType: file.type || "image/jpeg" });
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  // Preprocess image on canvas (upscale + grayscale + contrast) for sharper OCR fallback
+  const preprocessImageForOcr = (file: File): Promise<Blob> =>
+    new Promise((resolve) => {
+      const img = new window.Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const targetWidth = Math.max(img.width, 2200);
+        const scale = targetWidth / img.width;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.filter = "grayscale(100%) contrast(175%) brightness(108%)";
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob || file), "image/png");
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+
   const handleAnalyze = async () => {
     setFeedback(null);
     if (selectedImages.length === 0 && !rawText.trim()) {
@@ -90,29 +130,56 @@ export function PracticeUploadSection({
       let combinedText = rawText.trim();
 
       if (selectedImages.length > 0) {
-        setOcrStatus("Đang khởi tạo bộ đọc ảnh tiếng Việt...");
-        const { createWorker } = await import("tesseract.js");
-        const worker = await createWorker(["vie", "eng"], 1, {
-          logger: (m: any) => {
-            if (m.status === "recognizing text" && typeof m.progress === "number") {
-              setOcrStatus(`Đang quét nội dung ảnh... ${Math.round(m.progress * 100)}%`);
-            }
-          },
-        });
+        setOcrStatus("Đang gửi ảnh qua AI Vision để đọc chữ & đáp án...");
+        const encodedImages = await Promise.all(selectedImages.map((item) => fileToBase64(item.file)));
 
-        const extractedParts: string[] = [];
-        for (let i = 0; i < selectedImages.length; i++) {
-          setOcrStatus(`Đang đọc ảnh ${i + 1}/${selectedImages.length}...`);
-          const {
-            data: { text },
-          } = await worker.recognize(selectedImages[i].file);
-          if (text && text.trim()) {
-            extractedParts.push(text.trim());
+        let ocrText = "";
+        let usedVision = false;
+
+        try {
+          const visionRes = await fetch("/api/practice/vision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ images: encodedImages }),
+          });
+          const visionData = await visionRes.json();
+          if (visionData.success && visionData.text) {
+            ocrText = visionData.text;
+            usedVision = true;
           }
+        } catch {
+          // Fallback to local OCR
         }
-        await worker.terminate();
 
-        const ocrText = extractedParts.join("\n\n");
+        if (!usedVision) {
+          setOcrStatus("Đang tăng nét ảnh & khởi tạo bộ quét OCR tiếng Việt...");
+          const { createWorker } = await import("tesseract.js");
+          const worker = await createWorker(["vie", "eng"], 1, {
+            logger: (m: any) => {
+              if (m.status === "recognizing text" && typeof m.progress === "number") {
+                setOcrStatus(`Đang quét nội dung ảnh... ${Math.round(m.progress * 100)}%`);
+              }
+            },
+          });
+          await worker.setParameters({
+            preserve_interword_spaces: "1",
+          });
+
+          const extractedParts: string[] = [];
+          for (let i = 0; i < selectedImages.length; i++) {
+            setOcrStatus(`Đang xử lý & đọc ảnh ${i + 1}/${selectedImages.length}...`);
+            const sharpBlob = await preprocessImageForOcr(selectedImages[i].file);
+            const {
+              data: { text },
+            } = await worker.recognize(sharpBlob);
+            if (text && text.trim()) {
+              extractedParts.push(text.trim());
+            }
+          }
+          await worker.terminate();
+          ocrText = extractedParts.join("\n\n");
+        }
+
         combinedText = combinedText ? `${combinedText}\n\n${ocrText}` : ocrText;
         setRawText(combinedText);
       }

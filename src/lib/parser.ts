@@ -71,6 +71,12 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
     const line = lines[i];
     const cleanLine = line.replace(/^[•\-\*\+\t\s]+/, "").trim();
 
+    // Ignore exam section headers like "PHẦN I. TRẮC NGHIỆM...", "Ý Nội dung Đ/S"
+    if (/^(?:PHẦN|Phần)\s+[IVX0-9]+/i.test(cleanLine) || /^Ý\s+Nội dung/i.test(cleanLine)) {
+      flushQuestion();
+      continue;
+    }
+
     // Detect question type hint tag: [Đúng/Sai], [Trả lời ngắn], [Trắc nghiệm]
     if (cleanLine.match(/^\[?(Đúng\s*[\/\-]\s*Sai|True\s*[\/\-]\s*False)\]?$/i)) {
       currentType = "true_false";
@@ -101,14 +107,15 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
       continue;
     }
 
-    // Detect True/False sub-statement: "a) Mệnh đề... [Đúng]" hoặc "a. Mệnh đề... -> Sai"
-    const tfMatch = cleanLine.match(/^([a-d])[\.\)\:\-]\s*(.+?)(?:[\s\:\-\>]*(?:\[|\()?)(Đúng|Sai|True|False)(?:\]|\))?$/i);
+    // Detect True/False sub-statement: "a) Mệnh đề... [Đúng]" hoặc "a. Mệnh đề... -> Sai" hoặc "a) Mệnh đề... Đ"
+    const tfMatch = cleanLine.match(/^([a-d])[\.\)\:\-]\s*(.+?)(?:[\s\:\-\>\|\t]+(?:\[|\()?)(Đúng|Sai|True|False|Đ|S)(?:\]|\))?$/i);
     if (tfMatch && currentQuestion) {
       inExplanation = false;
       currentType = "true_false";
       const key = tfMatch[1].toLowerCase();
       const statementContent = tfMatch[2].trim();
-      const isCorrectValue = tfMatch[3].toLowerCase() === "đúng" || tfMatch[3].toLowerCase() === "true";
+      const ansToken = tfMatch[3].toLowerCase();
+      const isCorrectValue = ansToken === "đúng" || ansToken === "true" || ansToken === "đ";
       currentOptions.push({
         key,
         content: statementContent,
