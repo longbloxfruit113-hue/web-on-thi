@@ -39,7 +39,18 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
   let currentType: "multiple_choice" | "true_false" | "short_answer" | "single_true_false" = "multiple_choice";
 
   const flushQuestion = () => {
-    if (currentQuestion && currentQuestion.content) {
+    if (currentQuestion) {
+      if (!currentQuestion.content && currentType === "true_false" && currentOptions.length > 0) {
+        currentQuestion.content = "Xét tính đúng/sai của các mệnh đề sau:";
+      }
+      if (!currentQuestion.content) {
+        currentQuestion = null;
+        currentOptions = [];
+        currentExplanation = "";
+        inExplanation = false;
+        currentType = "multiple_choice";
+        return;
+      }
       // Determine question type if not explicitly set
       let finalType = currentType;
       if (currentType === "single_true_false") {
@@ -124,6 +135,19 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
       continue;
     }
 
+    // Detect True/False sub-statement without inline answer: "a) Mệnh đề..." (lowercase a-d)
+    const tfPlainMatch = cleanLine.match(/^([a-d])[\.\)\:\-]\s+(.+)$/);
+    if (tfPlainMatch && currentQuestion) {
+      inExplanation = false;
+      currentType = "true_false";
+      currentOptions.push({
+        key: tfPlainMatch[1].toLowerCase(),
+        content: tfPlainMatch[2].trim(),
+        isCorrect: false,
+      });
+      continue;
+    }
+
     // Detect standard options: "A.", "A)", "[A]", "A - ", "*A.", "A. ... (Đúng)", "A. ... *"
     let isOptMarkedCorrect = false;
     let optLine = cleanLine;
@@ -159,16 +183,23 @@ export function parseRawQuizText(rawText: string): ParsedQuestion[] {
     if (ansMatch && currentQuestion) {
       const rawAnsVal = ansMatch[1].trim();
 
-      // Check for single True/False answer ("Đúng", "Sai", "True", "False")
-      const isTfVal = /^(Đúng|Sai|True|False)$/i.test(rawAnsVal);
-      if (isTfVal && currentOptions.length === 0) {
-        currentType = "single_true_false";
-        const isDung = /^(Đúng|True)$/i.test(rawAnsVal);
-        currentOptions = [
-          { key: "1", content: "Đúng", isCorrect: isDung },
-          { key: "2", content: "Sai", isCorrect: !isDung },
-        ];
-        continue;
+      // Check for True/False answer ("Đúng.", "Sai.", "True", "False")
+      const cleanAnsTf = rawAnsVal.replace(/[\.\!\s]+$/g, "").trim();
+      const isTfVal = /^(Đúng|Sai|True|False)$/i.test(cleanAnsTf);
+      if (isTfVal) {
+        const isDung = /^(Đúng|True)$/i.test(cleanAnsTf);
+        if (currentType === "true_false" && currentOptions.length > 0) {
+          currentOptions[currentOptions.length - 1].isCorrect = isDung;
+          continue;
+        }
+        if (currentOptions.length === 0) {
+          currentType = "single_true_false";
+          currentOptions = [
+            { key: "1", content: "Đúng", isCorrect: isDung },
+            { key: "2", content: "Sai", isCorrect: !isDung },
+          ];
+          continue;
+        }
       }
 
       // Check if it starts with letter A-D (e.g. "A", "A.", "(A)", "[A]", "A - Nội dung", "A: Nội dung")
